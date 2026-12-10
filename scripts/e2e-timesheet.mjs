@@ -60,14 +60,14 @@ try {
   await press(`${day} [data-block="${B}#0"] [aria-label="Edit block"]`);
   const ed = `${day} [role=group][aria-label="Edit block"]`;
   await until(`!!document.querySelector('${ed}')`, 'editor');
-  await setVal(`${ed} [aria-label=End]`, '11:00'); await pressText(ed, 'Save block');
+  await setVal(`${ed} [aria-label=End]`, '11:00'); await pressText(ed, 'Save block'); await until(`!document.querySelector('${ed}')`, 'editor closed'); 
   await fileHas(() => logOf(B)[0].end === '11:00' && logOf(B)[0].hours === 0.75, 'the edited end');
   r.check('editing a block changes its end and hours', true);
   r.check('an end time off the 15-minute grid cannot be chosen', await (async () => { await press(`${day} [data-block="${B}#0"] [aria-label="Edit block"]`); await until(`!!document.querySelector('${ed}')`, 'editor again'); const ok = await js(`![...document.querySelectorAll('${ed} [aria-label=End] option')].some((o) => !/^\\d\\d:(00|15|30|45)$/.test(o.value))`); await pressText(ed, 'Cancel'); return ok; })());
 
   /* move C's block to A */
   await press(`${day} [data-block="${C}#0"] [aria-label="Edit block"]`); await until(`!!document.querySelector('${ed}')`, 'editor for C');
-  await setVal(`${ed} [aria-label="Move to"]`, A); await pressText(ed, 'Save block');
+  await setVal(`${ed} [aria-label="Move to"]`, A); await pressText(ed, 'Save block'); await until(`!document.querySelector('${ed}')`, 'editor closed'); 
   await fileHas(() => !logOf(C) && logOf(A).some((e) => e.start === '12:30' && e.note === 'vendor'), 'the moved block');
   r.check('Move to puts the block on the other ticket', true);
 

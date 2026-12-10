@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useRecords } from '../lib/records.js';
 import { validate } from '../lib/schema.js';
 import { countIdMismatches } from '../lib/ops.js';
@@ -13,13 +14,14 @@ const DAY_TOGGLES = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'],
 
 /* The gear beside the map title: Check map… and AI settings…. A count shows when the open map has problems to look at. */
 export default function MapMenu() {
-  const { data, name } = useRecords(), { open } = useModals(), [shown, setShown] = useState(false), box = useRef(null);
+  const { data, name } = useRecords(), { open } = useModals(), [shown, setShown] = useState(false), box = useRef(null), menu = useRef(null), [pos, setPos] = useState(null);
   const n = useMemo(() => (data ? countIdMismatches(data) + validate(data).length : 0), [data]);
   useEffect(() => {
     if (!shown) return;
-    const away = (e) => { if (!box.current?.contains(e.target)) setShown(false); }, esc = (e) => { if (e.key === 'Escape') setShown(false); };
-    document.addEventListener('mousedown', away); document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+    const away = (e) => { if (!box.current?.contains(e.target) && !menu.current?.contains(e.target)) setShown(false); }, esc = (e) => { if (e.key === 'Escape') setShown(false); };
+    const close = () => setShown(false);
+    document.addEventListener('mousedown', away); document.addEventListener('keydown', esc); window.addEventListener('resize', close);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); window.removeEventListener('resize', close); };
   }, [shown]);
   const go = (kind) => { setShown(false); open(kind); };
   const download = async () => {
@@ -38,19 +40,25 @@ export default function MapMenu() {
   const copy = useOpenCopy(), [target, setTarget] = useDailyTarget();
   const setHours = (e) => { const v = Number(e.target.value); if (e.target.value !== '' && v > 0 && v <= 24) setTarget({ ...target, hours: v }); };
   const toggleDay = (d, on) => setTarget({ ...target, days: (on ? [...target.days, d] : target.days.filter((x) => x !== d)).sort((a, b) => a - b) });
+  /* The menu is drawn on the page (not inside the sidebar, which clips and scrolls it), under the gear and kept inside the window. */
+  const toggle = (e) => {
+    if (shown) return setShown(false);
+    const r = e.currentTarget.getBoundingClientRect(), W = 224, left = Math.max(8, Math.min(r.right - W, window.innerWidth - W - 8)), top = r.bottom + 4;
+    setPos({ left, top, maxHeight: window.innerHeight - top - 8 }); setShown(true);
+  };
   const item = 'flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100';
   return (
     <div ref={box} className="relative">
       {copy.input}
-      <button type="button" aria-label={n ? `Map settings (${n} to check)` : 'Map settings'} aria-haspopup="menu" aria-expanded={shown} title="Map settings" onClick={() => setShown(!shown)}
+      <button type="button" aria-label={n ? `Map settings (${n} to check)` : 'Map settings'} aria-haspopup="menu" aria-expanded={shown} title="Map settings" onClick={toggle}
         className="relative grid h-7 w-7 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800">
         <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <circle cx="10" cy="10" r="2.6" /><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4" />
         </svg>
         {n > 0 && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-none text-white">{n}</span>}
       </button>
-      {shown && (
-        <div role="menu" className="absolute right-0 top-8 z-30 w-56 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+      {shown && pos && createPortal(
+        <div ref={menu} role="menu" style={pos} className="fixed z-50 w-56 overflow-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
           <button type="button" role="menuitem" className={item} onClick={() => go('check')}>Check map…{n > 0 && <span className="rounded-full bg-red-100 px-1.5 text-xs font-semibold text-red-700">{n}</span>}</button>
           <button type="button" role="menuitem" className={item} onClick={() => go('snapshots')}>Snapshots…</button>
           {!native && <button type="button" role="menuitem" className={item} onClick={download}>Download data file</button>}
@@ -75,8 +83,7 @@ export default function MapMenu() {
             </div>
             <div className="mt-1.5 text-[11px] text-slate-400">Remembered in this browser / app</div>
           </div>
-        </div>
-      )}
+        </div>, document.body)}
     </div>
   );
 }
